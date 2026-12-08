@@ -498,7 +498,9 @@
     r.readAsDataURL(part);
   });
   const saveNative = async (blob, name) => {
-    const P = window.Capacitor.Plugins || {}, FS = P.Filesystem;
+    // for a page loaded from a remote URL, Capacitor.Plugins is empty until registerPlugin() is called, so ask for the plugin by name
+    const plug = n => { try { const c = window.Capacitor; return (c && ((c.Plugins && c.Plugins[n]) || (c.registerPlugin && c.registerPlugin(n)))) || null; } catch (e) { return null; } };
+    const FS = plug('Filesystem');
     if (!FS) throw new Error('Filesystem plugin မရှိပါ — APK ကို အသစ်ပြန် build လုပ်ပါ');
     const dot = name.lastIndexOf('.'), t = new Date(), pad = n => String(n).padStart(2, '0');
     const fname = (dot > 0 ? name.slice(0, dot) : name) + '-' + pad(t.getHours()) + pad(t.getMinutes()) + pad(t.getSeconds()) + (dot > 0 ? name.slice(dot) : '');
@@ -521,7 +523,7 @@
     } catch (e1) {
       log('⚠ Documents ထဲ မသိမ်းနိုင်ပါ (' + ((e1 && e1.message) || e1) + ') — Share နဲ့ ကြိုးစားမည်');
     }
-    const SH = P.Share;
+    const SH = plug('Share');
     if (!SH) throw new Error('Share plugin မရှိပါ — APK ကို အသစ်ပြန် build လုပ်ပါ');
     const uri = await write('CACHE', fname);
     await SH.share({ title: fname, url: uri.uri });
