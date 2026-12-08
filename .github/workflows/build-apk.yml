@@ -7,7 +7,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      SITE_URL: https://ai-recap.speedoneend.workers.dev/
+      SITE_URL: https://ai-recap.speedoneend.workers.dev
     steps:
       - uses: actions/checkout@v4
 
@@ -25,7 +25,7 @@ jobs:
           mkdir app
           cd app
           npm init -y
-          npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor/share
+          npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7
           mkdir www
           echo '<!doctype html><title>AI Recap</title>' > www/index.html
           cat > capacitor.config.json <<EOF
