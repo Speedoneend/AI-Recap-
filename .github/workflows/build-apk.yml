@@ -7,7 +7,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      SITE_URL: https://YOUR-SITE.vercel.app
+      SITE_URL: https://ai-recap.speedoneend.workers.dev/
     steps:
       - uses: actions/checkout@v4
 
