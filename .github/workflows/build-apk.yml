@@ -25,7 +25,7 @@ jobs:
           mkdir app
           cd app
           npm init -y
-          npm i @capacitor/core @capacitor/cli @capacitor/android
+          npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor/share
           mkdir www
           echo '<!doctype html><title>AI Recap</title>' > www/index.html
           cat > capacitor.config.json <<EOF
