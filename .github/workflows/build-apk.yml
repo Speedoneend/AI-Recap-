@@ -6,49 +6,95 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     env:
       SITE_URL: https://ai-recap.speedoneend.workers.dev
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - uses: actions/setup-java@v4
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Create Android wrapper
+      - name: Create Android Capacitor wrapper
         run: |
           mkdir app
           cd app
+
           npm init -y
+
           npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7
+
           mkdir www
-          echo '<!doctype html><title>AI Recap</title>' > www/index.html
+
+          cat > www/index.html <<'EOF'
+          <!doctype html>
+          <html>
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>AI Recap</title>
+          </head>
+          <body>
+            <h1>AI Recap</h1>
+            <p>Loading...</p>
+          </body>
+          </html>
+          EOF
+
           cat > capacitor.config.json <<EOF
           {
             "appId": "com.airecap.app",
             "appName": "AI Recap",
             "webDir": "www",
-            "server": { "url": "${SITE_URL}", "cleartext": false }
+            "server": {
+              "url": "${SITE_URL}",
+              "cleartext": false
+            },
+            "plugins": {
+              "Filesystem": {
+                "androidPermissions": true
+              }
+            }
           }
           EOF
+
           npx cap add android
           npx cap sync android
 
-      - name: Build APK
+      - name: Add Android permissions
+        run: |
+          MF=app/android/app/src/main/AndroidManifest.xml
+
+          sed -i 's#<manifest#<manifest#' $MF
+
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n</manifest>#' $MF
+
+          sed -i 's#<application#<application android:requestLegacyExternalStorage="true"#' $MF
+
+          cat $MF
+
+      - name: Build debug APK
         run: |
           cd app/android
           chmod +x gradlew
           ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp app/android/app/build/outputs/apk/debug/app-debug.apk AI-Recap.apk
+        run: |
+          cp app/android/app/build/outputs/apk/debug/app-debug.apk AI-Recap.apk
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
         with:
           name: AI-Recap-apk
           path: AI-Recap.apk
