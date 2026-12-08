@@ -373,14 +373,18 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
   $('#epMerge').addEventListener('change', refresh);
 
   // ---------- cutting ----------
-  const save = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 45000); };
+  // In the installed Android app the file is written to Documents/AI-Recap by native-save.js (it returns a promise);
+  // in a normal browser the original blob-link download below is used, unchanged.
+  const isApp = () => !!(window.AppSave && window.AppSave.isNative());
+  const browserSave = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 45000); };
+  const save = (blob, name) => isApp() ? window.AppSave.save(blob, name) : browserSave(blob, name);
   // Download button on every row (also in auto mode) so a failed episode can be saved again by hand.
   // The data is copied into memory when the button is pressed, then handed to the browser's downloader.
   const addDl = (row, blob, name) => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Download'; b.style.minHeight = '30px';
     b.onclick = async () => {
       if (b.disabled) return; b.disabled = true; b.textContent = '...';
-      try { save(await Mp4Split.materialize(blob), name); rowState(row, 'ok', '✓ ' + (blob.size / 1048576).toFixed(0) + ' MB'); }
+      try { await save(isApp() ? blob : await Mp4Split.materialize(blob), name); rowState(row, 'ok', '✓ ' + (blob.size / 1048576).toFixed(0) + ' MB'); }
       catch (e) { rowState(row, 'err', '✗ ' + (notReadable(e) ? 'ဖိုင်ဖတ်မရ' : msg(e))); if (notReadable(e)) { $('#epProg').hidden = false; $('#epStatus').textContent = READ_HINT; } }
       b.disabled = false; b.textContent = 'Download';
     };
@@ -414,9 +418,12 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
         blob = Mp4Split.cut(model, file, s);
         if (auto) {
           say('EP' + pad(i, w) + ' ဖုန်းထဲ သိမ်းနေသည်... (' + (i - from + 1) + '/' + total + ')');
-          const mem = await Mp4Split.materialize(blob, () => stopFlag);
-          save(mem, name);
-          await new Promise(r => setTimeout(r, Math.max(1500, Math.round(mem.size / 1048576) * 40)));
+          if (isApp()) await save(blob, name); // app: written straight to Documents/AI-Recap in 3 MB pieces, one episode at a time
+          else {
+            const mem = await Mp4Split.materialize(blob, () => stopFlag);
+            save(mem, name);
+            await new Promise(r => setTimeout(r, Math.max(1500, Math.round(mem.size / 1048576) * 40)));
+          }
         }
         rowState(row, 'ok', '✓ ' + (blob.size / 1048576).toFixed(0) + ' MB');
         addDl(row, blob, name);
@@ -427,7 +434,7 @@ if (typeof window !== 'undefined') window.Mp4Split = Mp4Split;
       }
       $('#epBar').style.width = Math.round((i - from + 1) / total * 100) + '%';
     }
-    say(lost ? READ_HINT : stopFlag ? 'ရပ်လိုက်ပါပြီ — ' + ok + ' ပိုင်း ပြီးခဲ့သည်' : 'ပြီးပါပြီ ✓ ' + ok + ' ပိုင်း' + (auto ? ' (Download folder ထဲ ကြည့်ပါ — မရောက်ရင် အပိုင်းတစ်ခုချင်း Download ခလုတ်နှိပ်ပါ)' : ''));
+    say(lost ? READ_HINT : stopFlag ? 'ရပ်လိုက်ပါပြီ — ' + ok + ' ပိုင်း ပြီးခဲ့သည်' : 'ပြီးပါပြီ ✓ ' + ok + ' ပိုင်း' + (auto ? (isApp() ? ' (Documents/AI-Recap folder ထဲ ကြည့်ပါ — မရောက်ရင် အပိုင်းတစ်ခုချင်း Download ခလုတ်နှိပ်ပါ)' : ' (Download folder ထဲ ကြည့်ပါ — မရောက်ရင် အပိုင်းတစ်ခုချင်း Download ခလုတ်နှိပ်ပါ)') : ''));
     running = false; $('#epStop').disabled = true; refresh();
   }
   $('#epGo').addEventListener('click', run);

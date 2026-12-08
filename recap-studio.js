@@ -487,7 +487,51 @@
 
   // Download: fresh blob URL on every tap, link kept in the DOM, revoked late (revoking right away breaks
   // downloads on phones). Falls back to opening the file, and shows the real error in the log.
+  // In the installed Android app (Capacitor WebView) a normal <a download> link does nothing, so there the file is written
+  // to Documents/AI-Recap with the Filesystem plugin, 3 MB at a time (never one huge base64 string), and if that is not
+  // allowed the Share sheet opens instead. In a normal browser the original blob-link download below is used.
+  const isNativeApp = () => { try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch (e) { return false; } };
+  const blobB64 = part => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1] || '');
+    r.onerror = () => rej(r.error || new Error('ဖိုင်ဖတ်မရပါ'));
+    r.readAsDataURL(part);
+  });
+  const saveNative = async (blob, name) => {
+    const P = window.Capacitor.Plugins || {}, FS = P.Filesystem;
+    if (!FS) throw new Error('Filesystem plugin မရှိပါ — APK ကို အသစ်ပြန် build လုပ်ပါ');
+    const dot = name.lastIndexOf('.'), t = new Date(), pad = n => String(n).padStart(2, '0');
+    const fname = (dot > 0 ? name.slice(0, dot) : name) + '-' + pad(t.getHours()) + pad(t.getMinutes()) + pad(t.getSeconds()) + (dot > 0 ? name.slice(dot) : '');
+    const mb = (blob.size / 1048576).toFixed(1), CH = 3 * 1024 * 1024;
+    const write = async (dir, path) => {
+      let next = 20;
+      for (let off = 0; off < blob.size; off += CH) {
+        const data = await blobB64(blob.slice(off, off + CH));
+        if (off === 0) await FS.writeFile({ path, data, directory: dir, recursive: true });
+        else await FS.appendFile({ path, data, directory: dir });
+        const pc = Math.min(100, Math.round((off + CH) / blob.size * 100));
+        if (blob.size > 8 * 1048576 && pc >= next && pc < 100) { log('⬇ သိမ်းနေသည် ' + pc + '%'); next = pc + 20; }
+      }
+      return FS.getUri({ path, directory: dir });
+    };
+    try {
+      await write('DOCUMENTS', 'AI-Recap/' + fname);
+      log('✓ ' + fname + ' (' + mb + ' MB) ကို ဖုန်း Documents/AI-Recap ထဲ သိမ်းပြီးပါပြီ');
+      return;
+    } catch (e1) {
+      log('⚠ Documents ထဲ မသိမ်းနိုင်ပါ (' + ((e1 && e1.message) || e1) + ') — Share နဲ့ ကြိုးစားမည်');
+    }
+    const SH = P.Share;
+    if (!SH) throw new Error('Share plugin မရှိပါ — APK ကို အသစ်ပြန် build လုပ်ပါ');
+    const uri = await write('CACHE', fname);
+    await SH.share({ title: fname, url: uri.uri });
+    log('✓ ' + fname + ' (' + mb + ' MB) — Share menu ကနေ ရွေးသိမ်းပါ');
+  };
   const saveBlob = (blob, name) => {
+    if (isNativeApp()) {
+      saveNative(blob, name).catch(err => { const m = (err && err.message) || String(err); if (!/cancel/i.test(m)) log('✗ Download မရပါ: ' + m); });
+      return;
+    }
     try {
       const u = URL.createObjectURL(blob), a = document.createElement('a');
       a.href = u; a.download = name; a.rel = 'noopener'; a.style.display = 'none'; document.body.appendChild(a); a.click();
@@ -3103,7 +3147,7 @@
     click($('#xMm'), () => move(-0.1)); click($('#xMp'), () => move(0.1));
 
     // ---- SRT file: save / import / edit as text ----
-    const save = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 60000); };
+    const save = (blob, name) => saveBlob(blob, name);
     const tSec = s => { const m = String(s).trim().match(/^(\d+):(\d{1,2}):(\d{1,2})[,.](\d{1,3})$/); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] + +m[4].padEnd(3, '0') / 1000 : NaN; };
     const parse = txt => {
       const out = []; String(txt).replace(/^\uFEFF/, '').replace(/\r/g, '').split(/\n\s*\n/).forEach(b => {
