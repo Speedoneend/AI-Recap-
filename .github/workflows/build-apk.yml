@@ -7,7 +7,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      SITE_URL: https://speedoneend.github.io/AI-Recap-/
+      SITE_URL: https://YOUR-SITE.vercel.app
     steps:
       - uses: actions/checkout@v4
 
